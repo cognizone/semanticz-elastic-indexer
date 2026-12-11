@@ -16,14 +16,28 @@ import static org.mockito.ArgumentMatchers.*;
 /** Public indexing methods must propagate transport failures; explicit collectors retain their contract. */
 class IndexingRequestFailureTest {
   @Test
-  void allRequestsCannotSilentlyDisappearOnConnectionFailure() throws Exception {
+  void allRequestsStopOnTheFirstTransportFailure() throws Exception {
     var client = mock(ElasticsearchClient.class);
     when(client.bulk(any(BulkRequest.class))).thenThrow(new IOException("Injected network failure"));
     var document = new ObjectMapper().createObjectNode().put("title", "Test");
     var error = assertThrows(IllegalStateException.class, () -> IndexingUtils.simpleIndexAll(client, "local-test", List.of("urn:one", "urn:two"), id -> document));
-    assertTrue(error.getMessage().contains("2 request(s)"));
-    assertEquals(1, error.getSuppressed().length);
+    assertTrue(error.getMessage().contains("Elasticsearch indexing failed"));
+    verify(client, times(1)).bulk(any(BulkRequest.class));
     assertInstanceOf(IOException.class, error.getCause().getCause());
+  }
+
+  @Test
+  void anEarlierSuccessDoesNotHideTheNextFailureOrProcessRemainingDocuments() throws Exception {
+    var client = mock(ElasticsearchClient.class);
+    var success = BulkResponse.of(b -> b.errors(false).took(1).items(List.of()));
+    when(client.bulk(any(BulkRequest.class))).thenReturn(success).thenThrow(new IOException("Injected network failure"));
+    var documentsBuilt = new java.util.concurrent.atomic.AtomicInteger();
+    assertThrows(IllegalStateException.class, () -> IndexingUtils.simpleIndexAll(client, "local-test", List.of("urn:one", "urn:two", "urn:three"), id -> {
+      documentsBuilt.incrementAndGet();
+      return new ObjectMapper().createObjectNode();
+    }));
+    assertEquals(2, documentsBuilt.get());
+    verify(client, times(2)).bulk(any(BulkRequest.class));
   }
 
   @Test

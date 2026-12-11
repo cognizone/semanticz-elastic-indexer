@@ -143,7 +143,7 @@ public class IndexingUtilsTest {
         });
 
         assertEquals("Elastic response got errors. Check logs.", exception.getMessage());
-        verify(elasticClient, times(2)).bulk(any(BulkRequest.class));
+        verify(elasticClient, times(1)).bulk(any(BulkRequest.class));
     }
 
     @Test
