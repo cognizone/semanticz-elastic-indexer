@@ -81,15 +81,9 @@ public class IndexingUtils {
     }
 
     public static <T> void simpleIndexAll(ElasticsearchClient elasticClient, String indexName, List<String> uris, Function<String, T> documentProvider) {
-        List<Throwable> exceptions = new ArrayList<>();
-        List<BulkResponse> elasticResponses = new ArrayList<>();
         for (String uri : uris) {
-            Optional<BulkResponse> responseOptional = simpleIndexOne(elasticClient, indexName, uri, documentProvider.apply(uri), exceptions);
-            if (responseOptional.isPresent()) {
-                elasticResponses.add(responseOptional.get());
-            }
+            simpleIndexOne(elasticClient, indexName, uri, documentProvider.apply(uri));
         }
-        IndexingUtils.handleElasticBulkResponse(elasticResponses);
     }
 
     public static <T> void simpleIndexOne(ElasticsearchClient elasticClient, String indexName, String uri, T document) {
@@ -97,6 +91,13 @@ public class IndexingUtils {
         Optional<BulkResponse> responseOptional = simpleIndexOne(elasticClient, indexName, uri, document, exceptions);
         if (responseOptional.isPresent()) {
             IndexingUtils.handleElasticBulkResponse(List.of(responseOptional.get()));
+        }
+        throwSavedExceptions(exceptions);
+    }
+
+    private static void throwSavedExceptions(List<Throwable> exceptions) {
+        if (!exceptions.isEmpty()) {
+            throw new IllegalStateException("Elasticsearch indexing failed", exceptions.get(0));
         }
     }
 
